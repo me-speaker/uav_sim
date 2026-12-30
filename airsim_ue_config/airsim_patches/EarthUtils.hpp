@@ -1,0 +1,328 @@
+// Copyright (c) Microsoft Corporation. All rights reserved.
+// Licensed under the MIT License.
+
+#ifndef air_Earth_hpp
+#define air_Earth_hpp
+
+#include <cmath>
+#include <exception>
+#include "common/CommonStructs.hpp"
+#include "common/Common.hpp"
+#include "geomag/geomag.hpp"
+
+namespace msr
+{
+namespace airlib
+{
+
+    class EarthUtils
+    {
+    private:
+        /** set this always to the sampling in degrees for the table below */
+        static constexpr int MAG_SAMPLING_RES = 10;
+        static constexpr int MAG_SAMPLING_MIN_LAT = -60;
+        static constexpr int MAG_SAMPLING_MAX_LAT = 60;
+        static constexpr int MAG_SAMPLING_MIN_LON = -180;
+        static constexpr int MAG_SAMPLING_MAX_LON = 180;
+
+        static constexpr int DECLINATION_TABLE[13][37] = {
+            { 46, 45, 44, 42, 41, 40, 38, 36, 33, 28, 23, 16, 10, 4, -1, -5, -9, -14, -19, -26, -33, -40, -48, -55, -61, -66, -71, -74, -75, -72, -61, -25, 22, 40, 45, 47, 46 },
+            { 30, 30, 30, 30, 29, 29, 29, 29, 27, 24, 18, 11, 3, -3, -9, -12, -15, -17, -21, -26, -32, -39, -45, -51, -55, -57, -56, -53, -44, -31, -14, 0, 13, 21, 26, 29, 30 },
+            { 21, 22, 22, 22, 22, 22, 22, 22, 21, 18, 13, 5, -3, -11, -17, -20, -21, -22, -23, -25, -29, -35, -40, -44, -45, -44, -40, -32, -22, -12, -3, 3, 9, 14, 18, 20, 21 },
+            { 16, 17, 17, 17, 17, 17, 16, 16, 16, 13, 8, 0, -9, -16, -21, -24, -25, -25, -23, -20, -21, -24, -28, -31, -31, -29, -24, -17, -9, -3, 0, 4, 7, 10, 13, 15, 16 },
+            { 12, 13, 13, 13, 13, 13, 12, 12, 11, 9, 3, -4, -12, -19, -23, -24, -24, -22, -17, -12, -9, -10, -13, -17, -18, -16, -13, -8, -3, 0, 1, 3, 6, 8, 10, 12, 12 },
+            { 10, 10, 10, 10, 10, 10, 10, 9, 9, 6, 0, -6, -14, -20, -22, -22, -19, -15, -10, -6, -2, -2, -4, -7, -8, -8, -7, -4, 0, 1, 1, 2, 4, 6, 8, 10, 10 },
+            { 9, 9, 9, 9, 9, 9, 8, 8, 7, 4, -1, -8, -15, -19, -20, -18, -14, -9, -5, -2, 0, 1, 0, -2, -3, -4, -3, -2, 0, 0, 0, 1, 3, 5, 7, 8, 9 },
+            { 8, 8, 8, 9, 9, 9, 8, 8, 6, 2, -3, -9, -15, -18, -17, -14, -10, -6, -2, 0, 1, 2, 2, 0, -1, -1, -2, -1, 0, 0, 0, 0, 1, 3, 5, 7, 8 },
+            { 8, 9, 9, 10, 10, 10, 10, 8, 5, 0, -5, -11, -15, -16, -15, -12, -8, -4, -1, 0, 2, 3, 2, 1, 0, 0, 0, 0, 0, -1, -2, -2, -1, 0, 3, 6, 8 },
+            { 6, 9, 10, 11, 12, 12, 11, 9, 5, 0, -7, -12, -15, -15, -13, -10, -7, -3, 0, 1, 2, 3, 3, 3, 2, 1, 0, 0, -1, -3, -4, -5, -5, -2, 0, 3, 6 },
+            { 5, 8, 11, 13, 15, 15, 14, 11, 5, -1, -9, -14, -17, -16, -14, -11, -7, -3, 0, 1, 3, 4, 5, 5, 5, 4, 3, 1, -1, -4, -7, -8, -8, -6, -2, 1, 5 },
+            { 4, 8, 12, 15, 17, 18, 16, 12, 5, -3, -12, -18, -20, -19, -16, -13, -8, -4, -1, 1, 4, 6, 8, 9, 9, 9, 7, 3, -1, -6, -10, -12, -11, -9, -5, 0, 4 },
+            { 3, 9, 14, 17, 20, 21, 19, 14, 4, -8, -19, -25, -26, -25, -21, -17, -12, -7, -2, 1, 5, 9, 13, 15, 16, 16, 13, 7, 0, -7, -12, -15, -14, -11, -6, -1, 3 },
+        };
+
+    public:
+        //return declination in degrees
+        //Ref: https://github.com/PX4/ecl/blob/master/EKF/geo.cpp
+        static real_T getMagDeclination(real_T latitude, real_T longitude, real_T altitude = 0.0) // Altitude in kilometers
+        {
+            // Validate input ranges
+            if (latitude < -90.0 || latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
+                throw std::out_of_range(Utils::stringf("Invalid latitude (%f) or longitude (%f) value", latitude, longitude));
+            }
+
+            // Convert geodetic coordinates (latitude, longitude, altitude) to ECEF
+            geomag::Vector ecef_position = geomag::geodetic2ecef(
+                static_cast<float>(latitude),
+                static_cast<float>(longitude),
+                static_cast<float>(altitude * 1000) // Convert km to meters
+            );
+
+            // Calculate the magnetic field in ECEF coordinates
+            geomag::Vector mag_field_ecef = geomag::GeoMag(
+                2025.0, // Replace with the current or desired year
+                ecef_position,
+                geomag::WMM2020 // Use the desired WMM model
+            );
+
+            // Convert the magnetic field to magnetic elements
+            geomag::Elements mag_elements = geomag::magField2Elements(
+                mag_field_ecef,
+                static_cast<float>(latitude),
+                static_cast<float>(longitude)
+            );
+
+            // Return declination in degrees
+            return static_cast<real_T>(mag_elements.declination);
+        }
+        //geopot_height = Earth_radius * altitude / (Earth_radius + altitude) /// all in kilometers
+        //temperature is in Kelvin = 273.15 + celcius
+        static real_T getStandardTemperature(real_T geopot_height)
+        {
+            //standard atmospheric pressure
+            //Below 51km: Practical Meteorology by Roland Stull, pg 12
+            //Above 51km: http://www.braeunig.us/space/atmmodel.htm
+            if (geopot_height <= 11) //troposphere
+                return 288.15f - (6.5f * geopot_height);
+            else if (geopot_height <= 20) //Staroshere starts
+                return 216.65f;
+            else if (geopot_height <= 32)
+                return 196.65f + geopot_height;
+            else if (geopot_height <= 47)
+                return 228.65f + 2.8f * (geopot_height - 32);
+            else if (geopot_height <= 51) //Mesosphere starts
+                return 270.65f;
+            else if (geopot_height <= 71)
+                return 270.65f - 2.8f * (geopot_height - 51);
+            else if (geopot_height <= 84.85f)
+                return 214.65f - 2 * (geopot_height - 71);
+            else
+                return 3;
+            //Thermospehere has high kinetic temperature (500c to 2000c) but temperature
+            //as measured by thermometer would be very low because of almost vacuum
+            //throw std::out_of_range("geopot_height must be less than 85km. Space domain is not supported yet!");
+        }
+
+        static real_T getGeopotential(real_T altitude_km)
+        {
+            static constexpr real_T radius_km = EARTH_RADIUS / 1000.0f;
+            return radius_km * altitude_km / (radius_km + altitude_km);
+        }
+
+        static real_T getStandardPressure(real_T altitude /* meters */) //return Pa
+        {
+            real_T geopot_height = getGeopotential(altitude / 1000.0f);
+
+            real_T t = getStandardTemperature(geopot_height);
+
+            return getStandardPressure(geopot_height, t);
+        }
+
+        static real_T getStandardPressure(real_T geopot_height, real_T std_temperature) //return Pa
+        {
+            //Below 51km: Practical Meteorology by Roland Stull, pg 12
+            //Above 51km: http://www.braeunig.us/space/atmmodel.htm
+            //Validation data: https://www.avs.org/AVS/files/c7/c7edaedb-95b2-438f-adfb-36de54f87b9e.pdf
+
+            //TODO: handle -ve altitude better (shouldn't grow indefinitely!)
+
+            if (geopot_height <= 11)
+                //at alt 0, return sea level pressure
+                return SeaLevelPressure * powf(288.15f / std_temperature, -5.255877f);
+            else if (geopot_height <= 20)
+                return 22632.06f * expf(-0.1577f * (geopot_height - 11));
+            else if (geopot_height <= 32)
+                return 5474.889f * powf(216.65f / std_temperature, 34.16319f);
+            else if (geopot_height <= 47)
+                return 868.0187f * powf(228.65f / std_temperature, 12.2011f);
+            else if (geopot_height <= 51)
+                return 110.9063f * exp(-0.1262f * (geopot_height - 47));
+            else if (geopot_height <= 71)
+                return 66.93887f * powf(270.65f / std_temperature, -12.2011f);
+            else if (geopot_height <= 84.85f)
+                return 3.956420f * powf(214.65f / std_temperature, -17.0816f);
+            else
+                return 1E-3f;
+            //throw std::out_of_range("altitude must be less than 86km. Space domain is not supported yet!");
+        }
+
+        static real_T getAirDensity(real_T std_pressure, real_T std_temperature) //kg / m^3
+        {
+            //http://www.braeunig.us/space/atmmodel.htm
+            return std_pressure / 287.053f / std_temperature;
+        }
+
+        static real_T getAirDensity(real_T altitude) //kg / m^3
+        {
+            real_T geo_pot = getGeopotential(altitude / 1000.0f);
+            real_T std_temperature = getStandardTemperature(geo_pot);
+            real_T std_pressure = getStandardPressure(geo_pot, std_temperature);
+            return getAirDensity(std_pressure, std_temperature);
+        }
+
+        static real_T getSpeedofSound(real_T altitude) // m/s
+        {
+            //http://www.braeunig.us/space/atmmodel.htm
+            return sqrt(1.400f * 287.053f * getStandardTemperature(getGeopotential(altitude)));
+        }
+
+        static real_T getGravity(real_T altitude)
+        {
+            //derivation: http://www.citycollegiate.com/gravitation_XId.htm
+            if (altitude < 10000 && altitude > -10000) //up to 10 km, difference is too small
+                return EarthUtils::Gravity;
+            if (altitude < 100000 && altitude > -100000) //use first exproximation using binomial expansion
+                return EarthUtils::Gravity * (1 - 2 * altitude / EARTH_RADIUS);
+            else {
+                real_T factor = 1 + altitude / EARTH_RADIUS;
+                return EarthUtils::Gravity / factor / factor;
+            }
+        }
+
+        static Vector3r getMagField(const GeoPoint& geo_point) //return Tesla
+        {
+            double declination, inclination;
+            return getMagField(geo_point, declination, inclination);
+        }
+
+        static Vector3r getMagField(const GeoPoint& geo_point, double& declination, double& inclination) //return Tesla
+        {
+            // Convert geodetic coordinates to ECEF
+            geomag::Vector ecef_position = geomag::geodetic2ecef(
+                static_cast<float>(geo_point.latitude),
+                static_cast<float>(geo_point.longitude),
+                static_cast<float>(geo_point.altitude)
+            );
+
+            // Calculate the magnetic field in ECEF coordinates
+            geomag::Vector mag_field_ecef = geomag::GeoMag(
+                2025.0, // Replace with the appropriate year
+                ecef_position,
+                geomag::WMM2020 // Use the desired model
+            );
+
+            // Convert the magnetic field to the seven magnetic elements, including declination and inclination
+            geomag::Elements mag_elements = geomag::magField2Elements(
+                mag_field_ecef,
+                static_cast<float>(geo_point.latitude),
+                static_cast<float>(geo_point.longitude)
+            );
+
+            // Extract declination and inclination
+            declination = mag_elements.declination;
+            inclination = mag_elements.inclination;
+
+            // Return the magnetic field vector in Tesla
+            return Vector3r(
+                mag_elements.north * 1E-9f,
+                mag_elements.east * 1E-9f,
+                mag_elements.down * 1E-9f
+            );
+        }
+
+        static GeoPoint nedToGeodetic(const Vector3r& v, const HomeGeoPoint& home_geo_point)
+        {
+            double x_rad = v.x() / EARTH_RADIUS;
+            double y_rad = v.y() / EARTH_RADIUS;
+            double c = sqrt(x_rad * x_rad + y_rad * y_rad);
+            double sin_c = sin(c), cos_c = cos(c);
+            double lat_rad, lon_rad;
+            if (!Utils::isApproximatelyZero(c)) { //avoids large changes?
+                lat_rad = asin(cos_c * home_geo_point.sin_lat + (x_rad * sin_c * home_geo_point.cos_lat) / c);
+                lon_rad = (home_geo_point.lon_rad +
+                           atan2(y_rad * sin_c, c * home_geo_point.cos_lat * cos_c - x_rad * home_geo_point.sin_lat * sin_c));
+
+                return GeoPoint(Utils::radiansToDegrees(lat_rad), Utils::radiansToDegrees(lon_rad), home_geo_point.home_geo_point.altitude - v.z());
+            }
+            else
+                return GeoPoint(home_geo_point.home_geo_point.latitude, home_geo_point.home_geo_point.longitude, home_geo_point.home_geo_point.altitude - v.z());
+        }
+
+        static Vector3r GeodeticToEcef(const GeoPoint& geo)
+        {
+            // Convert geodetic coordinates to ECEF.
+            // http://code.google.com/p/pysatel/source/browse/trunk/coord.py?r=22
+            double lat_rad = Utils::degreesToRadians(geo.latitude);
+            double lon_rad = Utils::degreesToRadians(geo.longitude);
+            double xi = sqrt(1 - (6.69437999014 * 0.001) * sin(lat_rad) * sin(lat_rad));
+            real_T x = static_cast<real_T>((EARTH_RADIUS / xi + geo.altitude) * cos(lat_rad) * cos(lon_rad));
+            real_T y = static_cast<real_T>((EARTH_RADIUS / xi + geo.altitude) * cos(lat_rad) * sin(lon_rad));
+            real_T z = static_cast<real_T>((EARTH_RADIUS / xi * (1 - (6.69437999014 * 0.001)) + geo.altitude) * sin(lat_rad));
+            return Vector3r(x, y, z);
+        }
+
+        static Vector3r EcefToNed(const Vector3r& ecefxyz, const Vector3r& ecefhome, const GeoPoint& geohome)
+        {
+            // Converts ECEF coordinate position into local-tangent-plane NED.
+            // Coordinates relative to given ECEF coordinate frame.
+
+            Vector3r vect, ret;
+            Matrix3x3r ecef_to_ned_matrix_;
+            double lat_rad = Utils::degreesToRadians(geohome.latitude);
+            double lon_rad = Utils::degreesToRadians(geohome.longitude);
+            vect = ecefxyz - ecefhome;
+            ecef_to_ned_matrix_(0, 0) = static_cast<float>(-sin(lat_rad) * cos(lon_rad));
+            ecef_to_ned_matrix_(0, 1) = static_cast<float>(-sin(lat_rad) * sin(lon_rad));
+            ecef_to_ned_matrix_(0, 2) = static_cast<float>(cos(lat_rad));
+            ecef_to_ned_matrix_(1, 0) = static_cast<float>(-sin(lon_rad));
+            ecef_to_ned_matrix_(1, 1) = static_cast<float>(cos(lon_rad));
+            ecef_to_ned_matrix_(1, 2) = 0.0f;
+            ecef_to_ned_matrix_(2, 0) = static_cast<float>(cos(lat_rad) * cos(lon_rad));
+            ecef_to_ned_matrix_(2, 1) = static_cast<float>(cos(lat_rad) * sin(lon_rad));
+            ecef_to_ned_matrix_(2, 2) = static_cast<float>(sin(lat_rad));
+            ret = ecef_to_ned_matrix_ * vect;
+            return Vector3r(ret(0), ret(1), -ret(2));
+        }
+
+        static Vector3r GeodeticToNed(const GeoPoint& geo, const GeoPoint& geohome)
+        {
+            return EcefToNed(GeodeticToEcef(geo), GeodeticToEcef(geohome), geohome);
+        }
+
+        //below are approximate versions and would produce errors of more than 10m for points farther than 1km
+        //for more accurate versions, please use the version in EarthUtils::nedToGeodetic
+        static Vector3r GeodeticToNedFast(const GeoPoint& geo, const GeoPoint& home)
+        {
+            double d_lat = geo.latitude - home.latitude;
+            double d_lon = geo.longitude - home.longitude;
+            real_T d_alt = static_cast<real_T>(home.altitude - geo.altitude);
+            real_T x = static_cast<real_T>(Utils::degreesToRadians(d_lat) * EARTH_RADIUS);
+            real_T y = static_cast<real_T>(Utils::degreesToRadians(d_lon) * EARTH_RADIUS * cos(Utils::degreesToRadians(geo.latitude)));
+            return Vector3r(x, y, d_alt);
+        }
+        static GeoPoint nedToGeodeticFast(const Vector3r& local, const GeoPoint& home)
+        {
+            GeoPoint r;
+            double d_lat = local.x() / EARTH_RADIUS;
+            double d_lon = local.y() / (EARTH_RADIUS * cos(Utils::degreesToRadians(home.latitude)));
+            r.latitude = home.latitude + Utils::radiansToDegrees(d_lat);
+            r.longitude = home.longitude + Utils::radiansToDegrees(d_lon);
+            r.altitude = home.altitude - local.z();
+
+            return r;
+        }
+
+    public: //consts
+        //ref: https://www.ngdc.noaa.gov/geomag/GeomagneticPoles.shtml
+        static constexpr double MagPoleLat = Utils::degreesToRadians(80.31f);
+        static constexpr double MagPoleLon = Utils::degreesToRadians(-72.62f);
+        static constexpr double MeanMagField = 3.12E-5; //Tesla, https://en.wikipedia.org/wiki/Dipole_model_of_the_Earth's_magnetic_field
+        static constexpr float SeaLevelPressure = 101325.0f; //Pascal
+        static constexpr float SeaLevelAirDensity = 1.225f; //kg/m^3
+        static constexpr float Gravity = 9.80665f; //m/s^2
+        static constexpr float Radius = EARTH_RADIUS; //m
+        static constexpr float SpeedOfLight = 299792458.0f; //m
+        static constexpr float Obliquity = Utils::degreesToRadians(23.4397f);
+        static constexpr double Perihelion = Utils::degreesToRadians(102.9372); // perihelion of the Earth
+        static constexpr double DistanceFromSun = 149597870700.0; // meters
+
+    private:
+        /* magnetic field */
+        static float get_mag_lookup_table_val(int lat_index, int lon_index)
+        {
+            return static_cast<float>(DECLINATION_TABLE[lat_index][lon_index]);
+        }
+    };
+}
+} //namespace
+#endif

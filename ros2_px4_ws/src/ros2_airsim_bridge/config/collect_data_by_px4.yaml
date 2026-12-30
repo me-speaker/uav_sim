@@ -1,0 +1,30 @@
+# config/px4_control.yaml
+
+/**:
+  ros__parameters:
+    # 公共 AirSim 连接参数
+    host_ip: "192.168.3.4"
+    host_port: 41451
+    vehicle_name: "uav01"
+    reconnect_interval_sec: 2.0
+
+# 数据集节点专属参数
+uavformer_dataset:
+  ros__parameters:
+    publish_rate_hz: 3.0
+    start_save: True
+    save_root: '/home/speaker/sim_ws/view_data/UAVFormer/sunny/PARK_v2'
+    step_time: 0.02
+
+# px4控制指点飞行节点专属参数
+waypoint_follower:
+  ros__parameters:
+    acceptance_radius: 0.05
+    hover_after_reach: 5.0
+    activate_patrol: True
+
+# 感知数据发布节点
+perception_core:
+  ros__parameters:
+    publish_rate_hz: 500.0
+    capture_rate_hz: 100.0

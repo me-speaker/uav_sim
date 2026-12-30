@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AirSim + ROS2 + PX4 联合仿真配置与联调教程</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-soft: #eff6ff;
+      --accent: #0ea5e9;
+      --success: #16a34a;
+      --success-soft: #f0fdf4;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 16px rgba(15, 23, 42, 0.04);
+      --radius: 12px;
+      --sidebar-w: 270px;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --border: #263245;
+      --primary: #60a5fa;
+      --primary-soft: rgba(96, 165, 250, 0.14);
+      --accent: #38bdf8;
+      --success: #4ade80;
+      --success-soft: rgba(74, 222, 128, 0.12);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.12);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.12);
+      --code-bg: #020617;
+      --code-text: #e2e8f0;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 6px 20px rgba(0, 0, 0, 0.25);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    aside {
+      width: var(--sidebar-w);
+      position: fixed;
+      top: 0; left: 0; bottom: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 22px 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      z-index: 20;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand-icon {
+      width: 36px; height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--primary), var(--accent));
+      color: #fff;
+      display: grid; place-items: center;
+      font-weight: 800; font-size: 16px;
+      flex-shrink: 0;
+    }
+    .brand h1 { margin: 0; font-size: 15px; line-height: 1.25; }
+    .brand span { font-size: 12px; color: var(--text-muted); }
+
+    nav { display: flex; flex-direction: column; gap: 4px; }
+    nav a {
+      text-decoration: none;
+      color: var(--text-muted);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      transition: all 0.15s;
+      display: flex; align-items: center; gap: 8px;
+    }
+    nav a:hover, nav a.active {
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+
+    .progress-box {
+      background: var(--surface-2);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 13px;
+    }
+    .progress-head {
+      display: flex; justify-content: space-between; margin-bottom: 8px;
+      font-weight: 600;
+    }
+    .progress-bar {
+      height: 8px; border-radius: 99px;
+      background: var(--border);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, var(--primary), var(--success));
+      transition: width 0.25s ease;
+    }
+
+    .theme-btn {
+      margin-top: auto;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .theme-btn:hover { border-color: var(--primary); color: var(--primary); }
+
+    /* Main */
+    main {
+      margin-left: var(--sidebar-w);
+      flex: 1;
+      padding: 32px 40px 80px;
+      max-width: 1120px;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, var(--primary) 0%, #0284c7 100%);
+      color: #fff;
+      border-radius: 16px;
+      padding: 28px 32px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow);
+    }
+    .hero h2 { margin: 0 0 8px; font-size: 26px; }
+    .hero p { margin: 0; opacity: 0.92; font-size: 15px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .badge {
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      padding: 4px 10px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px 28px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow);
+    }
+    section h3 {
+      margin: 0 0 14px;
+      font-size: 20px;
+      display: flex; align-items: center; gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .step-num {
+      display: inline-grid; place-items: center;
+      width: 28px; height: 28px;
+      border-radius: 8px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 14px; font-weight: 700;
+      flex-shrink: 0;
+    }
+    h4 { margin: 20px 0 8px; font-size: 16px; color: var(--text); }
+    p { margin: 0 0 12px; color: var(--text-muted); }
+
+    /* Interactive Config Bar */
+    .config-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-top: 12px;
+    }
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+    }
+    .field input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+    }
+    .field input:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-soft);
+    }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 13px 16px;
+      margin: 14px 0;
+      font-size: 14px;
+      border-left: 4px solid;
+    }
+    .callout strong { display: block; margin-bottom: 4px; }
+    .callout.info { background: var(--primary-soft); border-color: var(--primary); color: var(--text); }
+    .callout.warn { background: var(--warn-soft); border-color: var(--warn); color: var(--text); }
+    .callout.danger { background: var(--danger-soft); border-color: var(--danger); color: var(--text); }
+    .callout.success { background: var(--success-soft); border-color: var(--success); color: var(--text); }
+
+    /* Code blocks */
+    .code-wrap {
+      position: relative;
+      margin: 12px 0 16px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid #1e293b;
+      background: var(--code-bg);
+    }
+    .code-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 6px 12px;
+      background: rgba(255, 255, 255, 0.05);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px;
+      color: #94a3b8;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .copy-btn {
+      background: rgba(255, 255, 255, 0.1);
+      color: #e2e8f0;
+      border: none;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .copy-btn:hover { background: var(--primary); color: #fff; }
+    pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      color: var(--code-text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    code:not(pre code) {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      color: var(--primary);
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0 16px;
+      font-size: 14px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-2);
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    /* Checklist */
+    .checklist { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 8px; }
+    .checklist li {
+      display: flex; align-items: flex-start; gap: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 14px;
+    }
+    .checklist input[type="checkbox"] {
+      width: 17px; height: 17px;
+      margin-top: 3px;
+      accent-color: var(--success);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .checklist li.done label { text-decoration: line-through; color: var(--text-muted); }
+
+    /* Accordion FAQ */
+    details {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 10px;
+      background: var(--surface-2);
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14.5px;
+      color: var(--text);
+    }
+    details[open] summary { margin-bottom: 10px; color: var(--primary); }
+
+    /* SVG Diagram */
+    .diagram-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      overflow-x: auto;
+      margin: 14px 0;
+    }
+
+    .launch-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 14px;
+      margin: 14px 0;
+    }
+    .lcard {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .lcard .tag {
+      display: inline-block;
+      font-size: 11px; font-weight: 700;
+      padding: 2px 8px; border-radius: 99px;
+      background: var(--primary-soft); color: var(--primary);
+      margin-bottom: 6px;
+    }
+    .lcard h5 { margin: 0 0 6px; font-size: 15px; }
+    .lcard p { margin: 0; font-size: 13px; }
+
+    @media (max-width: 900px) {
+      aside { position: static; width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
+      body { flex-direction: column; }
+      main { margin-left: 0; padding: 20px 16px 60px; }
+    }
+  </style>
+</head>
+<body>
+  <aside>
+    <div class="brand">
+      <div class="brand-icon">UAV</div>
+      <div>
+        <h1>联合仿真配置教程</h1>
+        <span>AirSim + ROS2 + PX4</span>
+      </div>
+    </div>
+
+    <div class="progress-box">
+      <div class="progress-head">
+        <span>部署检查进度</span>
+        <span id="progress-text">0 / 10</span>
+      </div>
+      <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+    </div>
+
+    <nav>
+      <a href="#params">⚙️ 自定义环境参数</a>
+      <a href="#arch">🗺️ 系统架构与端口</a>
+      <a href="#win">1️⃣ Windows / AirSim 端</a>
+      <a href="#ubuntu">2️⃣ Ubuntu / ROS2 + PX4 端</a>
+      <a href="#launch">3️⃣ 四步联调启动</a>
+      <a href="#verify">4️⃣ 验证与数据采集</a>
+      <a href="#faq">🛠️ 常见问题与踩坑指南</a>
+      <a href="#checklist">✅ 上线前检查清单</a>
+    </nav>
+
+    <button class="theme-btn" id="theme-toggle">🌙 切换深色模式</button>
+  </aside>
+
+  <main>
+    <div class="hero">
+      <h2>AirSim + ROS 2 Humble + PX4 SITL 联合仿真配置教程</h2>
+      <p>适用于 <strong>Windows（UE 4.27 + AirSim）</strong> 与 <strong>Ubuntu 22.04（ROS 2 Humble + PX4 SITL）</strong> 跨机联合仿真。填写下方 IP 与路径参数后，全文所有配置与命令会自动同步替换，可直接一键复制执行。</p>
+      <div class="badges">
+        <span class="badge">Unreal Engine 4.27 + AirSim</span>
+        <span class="badge">PX4-Autopilot v1.16.1</span>
+        <span class="badge">ROS 2 Humble (Ubuntu 22.04)</span>
+        <span class="badge">Micro-XRCE-DDS</span>
+        <span class="badge">含 2025/2026 地磁模型补丁</span>
+      </div>
+    </div>
+
+    <!-- Interactive Parameters -->
+    <section id="params">
+      <h3><span class="step-num">⚙</span> 动态环境参数配置器</h3>
+      <p>修改下面 4 个参数，本页面所有 <code>settings.json</code>、YAML 配置与终端命令会实时更新为你的实际环境：</p>
+      <div class="config-grid">
+        <div class="field">
+          <label for="inp-win-ip">Windows (AirSim 端) 局域网 IP</label>
+          <input id="inp-win-ip" type="text" value="192.168.3.4" />
+        </div>
+        <div class="field">
+          <label for="inp-linux-ip">Ubuntu (ROS2 / PX4 端) 局域网 IP</label>
+          <input id="inp-linux-ip" type="text" value="192.168.3.10" />
+        </div>
+        <div class="field">
+          <label for="inp-vehicle">无人机名称 (vehicle_name)</label>
+          <input id="inp-vehicle" type="text" value="uav01" />
+        </div>
+        <div class="field">
+          <label for="inp-save">数据集保存路径 (Ubuntu save_root)</label>
+          <input id="inp-save" type="text" value="/home/speaker/sim_ws/view_data/UAVFormer/sunny/PARK_v2" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture -->
+    <section id="arch">
+      <h3><span class="step-num">🗺</span> 系统通信架构与端口总览</h3>
+      <p>整个联合仿真分为<strong>渲染物理端（Windows）</strong>与<strong>飞控算法端（Ubuntu）</strong>，通过局域网 TCP/UDP 协同运行：</p>
+
+      <div class="diagram-box">
+        <svg viewBox="0 0 920 265" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" style="min-width:680px;display:block;">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+            </marker>
+            <marker id="arrow-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#16a34a"/>
+            </marker>
+          </defs>
+
+          <!-- Windows Box -->
+          <rect x="12" y="16" width="260" height="232" rx="14" fill="rgba(37,99,235,0.07)" stroke="#2563eb" stroke-width="1.8"/>
+          <text x="28" y="42" font-size="14" font-weight="700" fill="#2563eb">Windows 渲染端 (Host A)</text>
+          <text x="28" y="60" font-size="11.5" fill="#64748b" id="svg-win-ip">IP: 192.168.3.4</text>
+
+          <rect x="28" y="76" width="228" height="72" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+          <text x="42" y="100" font-size="13" font-weight="700" fill="#0f172a">UE 4.27 + AirSim 插件</text>
+          <text x="42" y="119" font-size="11.5" fill="#475569">CityParkEnvironmentCollec</text>
+          <text x="42" y="136" font-size="11" fill="#16a34a">✔ 已打 WMM2020/2025 地磁补丁</text>
+
+          <rect x="28" y="162" width="228" height="70" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+          <text x="42" y="185" font-size="12.5" font-weight="700" fill="#0f172a">传感器与配置 (settings.json)</text>
+          <text x="42" y="203" font-size="11.5" fill="#475569">PX4Multirotor · 256线 Lidar</text>
+          <text x="42" y="220" font-size="11.5" fill="#475569">Camera "0" (640×480) · IMU/GPS</text>
+
+          <!-- Ubuntu Box -->
+          <rect x="445" y="16" width="462" height="232" rx="14" fill="rgba(22,163,74,0.07)" stroke="#16a34a" stroke-width="1.8"/>
+          <text x="462" y="42" font-size="14" font-weight="700" fill="#16a34a">Ubuntu 算法与飞控端 (Host B · ROS 2 Humble)</text>
+          <text x="462" y="60" font-size="11.5" fill="#64748b" id="svg-linux-ip">IP: 192.168.3.10</text>
+
+          <rect x="462" y="76" width="175" height="68" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+          <text x="476" y="100" font-size="13" font-weight="700" fill="#0f172a">PX4 SITL v1.16.1</text>
+          <text x="476" y="119" font-size="11.5" fill="#475569">none_iris (Lockstep)</text>
+          <text x="476" y="135" font-size="11" fill="#64748b">QGC: UDP 14550</text>
+
+          <rect x="678" y="76" width="212" height="68" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+          <text x="692" y="100" font-size="13" font-weight="700" fill="#0f172a">Micro-XRCE-DDS-Agent</text>
+          <text x="692" y="119" font-size="11.5" fill="#475569">UDP 8888 ↔ ROS 2 DDS</text>
+          <text x="692" y="135" font-size="11" fill="#64748b">/fmu/in/* &amp; /fmu/out/*</text>
+
+          <rect x="462" y="162" width="428" height="70" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+          <text x="476" y="185" font-size="13" font-weight="700" fill="#0f172a">ros2_airsim_bridge + px4_msgs + RViz2</text>
+          <text x="476" y="204" font-size="11.5" fill="#475569">perception_core → /drone/pose, /drone/odom · waypoint_follower → Offboard 巡检</text>
+          <text x="476" y="221" font-size="11.5" fill="#475569">uavformer_dataset → 悬停触发 simPause 采集对齐的 RGB + 点云 + 位姿真值</text>
+
+          <!-- Links -->
+          <line x1="272" y1="108" x2="460" y2="108" stroke="#2563eb" stroke-width="2" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+          <rect x="292" y="84" width="144" height="36" rx="6" fill="#eff6ff" stroke="#bfdbfe"/>
+          <text x="364" y="99" text-anchor="middle" font-size="11" font-weight="700" fill="#1d4ed8">TCP 4560 (Lockstep)</text>
+          <text x="364" y="113" text-anchor="middle" font-size="10" fill="#3b82f6">UDP 14540 / 14580</text>
+
+          <line x1="272" y1="196" x2="460" y2="196" stroke="#2563eb" stroke-width="2" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+          <rect x="292" y="176" width="144" height="36" rx="6" fill="#eff6ff" stroke="#bfdbfe"/>
+          <text x="364" y="191" text-anchor="middle" font-size="11" font-weight="700" fill="#1d4ed8">TCP 41451 (RPC API)</text>
+          <text x="364" y="205" text-anchor="middle" font-size="10" fill="#3b82f6">图像 / 点云 / simPause</text>
+
+          <line x1="637" y1="110" x2="676" y2="110" stroke="#16a34a" stroke-width="2" marker-end="url(#arrow-g)" marker-start="url(#arrow-g)"/>
+          <line x1="784" y1="144" x2="784" y2="160" stroke="#16a34a" stroke-width="2" marker-end="url(#arrow-g)" marker-start="url(#arrow-g)"/>
+        </svg>
+      </div>
+
+      <table>
+        <thead>
+          <tr><th>端口 / 协议</th><th>通信双方</th><th>作用说明</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>TCP 4560</code></td><td>Windows AirSim ↔ Ubuntu PX4</td><td>PX4 Lockstep 仿真时钟、传感器与电机控制量通道</td></tr>
+          <tr><td><code>TCP 41451</code></td><td>Ubuntu ROS2 → Windows AirSim</td><td>AirSim Python RPC API（读状态、抓相机/点云、暂停仿真）</td></tr>
+          <tr><td><code>UDP 14540 / 14580</code></td><td>Windows AirSim ↔ Ubuntu PX4</td><td>MAVLink 远程控制端口（<code>ControlIp: "remote"</code>）</td></tr>
+          <tr><td><code>UDP 8888</code></td><td>Ubuntu 本地 PX4 ↔ MicroXRCEAgent</td><td>PX4 uORB 话题桥接到 ROS 2 DDS（<code>/fmu/in/*</code>, <code>/fmu/out/*</code>）</td></tr>
+          <tr><td><code>UDP 14550</code></td><td>Ubuntu 本地 PX4 ↔ QGroundControl</td><td>地面站监控与参数调试端口</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Step 1: Windows -->
+    <section id="win">
+      <h3><span class="step-num">1</span> Windows 端配置（UE 4.27 + AirSim）</h3>
+
+      <h4>1.1 打入 2025/2026 地磁模型补丁（极其关键！）</h4>
+      <div class="callout danger">
+        <strong>为什么必须打这个补丁？</strong>
+        原版微软 AirSim 内置的旧地磁模型在 2025/2026 年份会失效，导致磁力计数据异常，PX4 EKF2 无法通过解锁前自检（Preflight Fail）。本仓库 <code>airsim_ue_config/airsim_patches/</code> 已包含实测可用的 3 个修复头文件，编译 AirSim 前务必覆盖。
+      </div>
+      <div class="code-wrap">
+        <div class="code-head"><span>PowerShell · 覆盖 AirLib 地磁补丁并编译</span><button class="copy-btn">复制</button></div>
+        <pre><code># 1. 将本仓库的 3 个地磁补丁文件覆盖到 AirSim 源码目录（请在仓库根目录执行）
+$AirSimRoot = "E:\pj_scripts\AirSim\AirSim"
+Copy-Item ".\airsim_ue_config\airsim_patches\EarthUtils.hpp" "$AirSimRoot\AirLib\include\common\EarthUtils.hpp" -Force
+Copy-Item ".\airsim_ue_config\airsim_patches\XYZgeomag.hpp" "$AirSimRoot\AirLib\include\common\XYZgeomag.hpp" -Force
+New-Item -ItemType Directory -Force "$AirSimRoot\AirLib\include\common\geomag" | Out-Null
+Copy-Item ".\airsim_ue_config\airsim_patches\geomag\geomag.hpp" "$AirSimRoot\AirLib\include\common\geomag\geomag.hpp" -Force
+
+# 2. 在「x64 Native Tools Command Prompt for VS 2019/2022」中编译 AirSim：
+#    cd /d E:\pj_scripts\AirSim\AirSim && build.cmd
+# 3. 将编译好的 Unreal\Plugins\AirSim 拷贝至 UE 工程的 Plugins\AirSim 目录</code></pre>
+      </div>
+
+      <h4>1.2 部署 AirSim 配置文件 <code>settings.json</code></h4>
+      <p>将配置保存到 <code>%USERPROFILE%\Documents\AirSim\settings.json</code>（AirSim 启动时默认读取此路径）。注意其中的 <code>LocalHostIp</code>、无人机名、相机键名 <code>"0"</code> 和 256 线向下俯视激光雷达配置：</p>
+      <div class="code-wrap">
+        <div class="code-head"><span>%USERPROFILE%\Documents\AirSim\settings.json</span><button class="copy-btn">复制</button></div>
+        <pre><code data-template='{
+  "SettingsVersion": 1.2,
+  "SimMode": "Multirotor",
+  "ClockType": "SteppableClock",
+  "Vehicles": {
+    "{{VEHICLE}}": {
+      "VehicleType": "PX4Multirotor",
+      "LocalHostIp": "{{WIN_IP}}",
+      "UseSerial": false,
+      "LockStep": true,
+      "UseTcp": true,
+      "TcpPort": 4560,
+      "ControlPortLocal": 14540,
+      "ControlPortRemote": 14580,
+      "ControlIp": "remote",
+      "EnablePhysicsEngine": true,
+      "AllowAPIAlways": true,
+      "Sensors": {
+        "Lidar": {
+          "SensorType": 6,
+          "Enabled": true,
+          "NumberOfChannels": 256,
+          "PointsPerSecond": 200000,
+          "RotationsPerSecond": 40,
+          "VerticalFOVUpper": -30,
+          "VerticalFOVLower": -90,
+          "HorizontalFovDegrees": 360,
+          "DataFrame": "SensorLocalFrame",
+          "X": 0, "Y": 0, "Z": 0, "Pitch": 0, "Roll": 0, "Yaw": 0
+        },
+        "Imu": { "SensorType": 2, "Enabled": true },
+        "Gps": { "SensorType": 3, "Enabled": true },
+        "Magnetometer": { "SensorType": 4, "Enabled": true },
+        "Barometer": { "SensorType": 1, "Enabled": true, "PressureFactorSigma": 0.0001825 }
+      },
+      "Parameters": {
+        "NAV_RCL_ACT": 0,
+        "NAV_DLL_ACT": 0,
+        "LPE_LAT": 47.641468,
+        "LPE_LON": -122.140165
+      },
+      "Cameras": {
+        "0": {
+          "CaptureSettings": [
+            {
+              "ImageType": 0,
+              "Width": 640,
+              "Height": 480,
+              "FOV_Degrees": 90,
+              "TargetGamma": 1.0,
+              "AutoExposureSpeed": 10000,
+              "MotionBlurAmount": 0.0
+            }
+          ],
+          "X": 0.25, "Y": 0.0, "Z": 0.0,
+          "Pitch": -90, "Roll": 0.0, "Yaw": 0.0
+        }
+      }
+    }
+  }
+}'></code></pre>
+      </div>
+
+      <h4>1.3 放行 Windows 防火墙端口</h4>
+      <p>以<strong>管理员身份</strong>打开 PowerShell，放行跨机联调所需端口：</p>
+      <div class="code-wrap">
+        <div class="code-head"><span>PowerShell (管理员) · 防火墙规则</span><button class="copy-btn">复制</button></div>
+        <pre><code>New-NetFirewallRule -DisplayName "AirSim RPC 41451" -Direction Inbound -Protocol TCP -LocalPort 41451 -Action Allow
+New-NetFirewallRule -DisplayName "AirSim PX4 TCP 4560" -Direction Inbound -Protocol TCP -LocalPort 4560 -Action Allow
+New-NetFirewallRule -DisplayName "AirSim PX4 MAVLink UDP" -Direction Inbound -Protocol UDP -LocalPort 14540,14580 -Action Allow</code></pre>
+      </div>
+    </section>
+
+    <!-- Step 2: Ubuntu -->
+    <section id="ubuntu">
+      <h3><span class="step-num">2</span> Ubuntu 22.04 端配置（ROS 2 Humble + PX4 + 桥接包）</h3>
+
+      <h4>2.1 安装 ROS 2 Humble 与 Python 依赖</h4>
+      <div class="callout warn">
+        <strong>注意避免 Conda 冲突：</strong>
+        ROS 2 Humble 依赖系统自带的 Python 3.10（<code>/usr/bin/python3</code>）。安装依赖和编译前请确保已 <code>conda deactivate</code>。同时务必安装 <code>xterm</code>，因为 launch 文件会为每个核心节点弹出独立的日志终端窗口。
+      </div>
+      <div class="code-wrap">
+        <div class="code-head"><span>Ubuntu Bash · 系统包与 Python 依赖</span><button class="copy-btn">复制</button></div>
+        <pre><code>sudo apt update &amp;&amp; sudo apt install -y \
+  ros-humble-desktop ros-humble-cv-bridge ros-humble-tf2-ros \
+  ros-humble-robot-state-publisher ros-humble-rviz2 \
+  python3-colcon-common-extensions python3-pip git cmake build-essential xterm
+
+# 使用系统 Python 3.10 安装 AirSim 与算法库
+python3 -m pip install --upgrade pip
+python3 -m pip install numpy scipy shapely pyyaml opencv-python pillow \
+  tornado==4.5.3 msgpack-rpc-python airsim
+
+# 快速校验所有模块均可正常导入
+python3 -c "import rclpy, airsim, shapely, scipy, cv2, PIL, yaml; print('ALL_IMPORTS_OK')"</code></pre>
+      </div>
+
+      <h4>2.2 编译 PX4-Autopilot (<code>v1.16.1</code>) 与 Micro-XRCE-DDS-Agent</h4>
+      <div class="callout info">
+        <strong>为什么固定 PX4 <code>v1.16.1</code>？</strong>
+        <code>waypoint_follower.py</code> 订阅的是 PX4 v1.16 引入的 <code>/fmu/out/vehicle_status_v1</code> 话题。若使用旧版 PX4（如 v1.14/v1.15），话题名称不匹配会导致无人机永远无法进入 Offboard 模式。
+      </div>
+      <div class="code-wrap">
+        <div class="code-head"><span>Ubuntu Bash · 编译 PX4 SITL 与 DDS 代理</span><button class="copy-btn">复制</button></div>
+        <pre><code># 1. 拉取并编译 PX4 v1.16.1（none_iris 模式用于对接 AirSim）
+mkdir -p ~/sim_ws/PX4 &amp;&amp; cd ~/sim_ws/PX4
+git clone https://github.com/PX4/PX4-Autopilot.git --recursive
+cd PX4-Autopilot
+git checkout v1.16.1
+git submodule update --init --recursive
+bash ./Tools/setup/ubuntu.sh
+DONT_RUN=1 make px4_sitl_default none_iris
+
+# 2. 编译安装 Micro-XRCE-DDS-Agent
+mkdir -p ~/sim_ws/tools &amp;&amp; cd ~/sim_ws/tools
+git clone https://github.com/eProsima/Micro-XRCE-DDS-Agent.git
+cd Micro-XRCE-DDS-Agent &amp;&amp; mkdir build &amp;&amp; cd build
+cmake .. &amp;&amp; make -j$(nproc)
+sudo make install &amp;&amp; sudo ldconfig /usr/local/lib/</code></pre>
+      </div>
+
+      <h4>2.3 拷贝本机迁移代码并编译 ROS 2 工作空间</h4>
+      <p>将本仓库的 <code>ros2_px4_ws/src</code> 拷贝至 Ubuntu 的 <code>~/sim_ws/uav_airsim_ws/src</code>，然后修改配置文件中的 IP 与保存路径，并预先创建数据集子目录：</p>
+      <div class="code-wrap">
+        <div class="code-head"><span>~/sim_ws/uav_airsim_ws/src/ros2_airsim_bridge/config/collect_data_by_px4.yaml</span><button class="copy-btn">复制</button></div>
+        <pre><code data-template='/**:
+  ros__parameters:
+    host_ip: "{{WIN_IP}}"
+    host_port: 41451
+    vehicle_name: "{{VEHICLE}}"
+    reconnect_interval_sec: 2.0
+
+uavformer_dataset:
+  ros__parameters:
+    publish_rate_hz: 3.0
+    start_save: True
+    save_root: "{{SAVE_ROOT}}"
+    step_time: 0.02
+
+waypoint_follower:
+  ros__parameters:
+    acceptance_radius: 0.05
+    hover_after_reach: 5.0
+    activate_patrol: True
+
+perception_core:
+  ros__parameters:
+    publish_rate_hz: 500.0
+    capture_rate_hz: 100.0'></code></pre>
+      </div>
+
+      <div class="code-wrap">
+        <div class="code-head"><span>Ubuntu Bash · 预建数采目录并 colcon 编译</span><button class="copy-btn">复制</button></div>
+        <pre><code data-template='# 1. 预建数据集保存子目录（get_dataset.py 不会自动创建，缺少会报 FileNotFoundError）
+mkdir -p "{{SAVE_ROOT}}"/{camera,orin_lidar,odoms,configs}
+
+# 2. 编译 ROS 2 工作空间（先编译消息包，再编译桥接包）
+cd ~/sim_ws/uav_airsim_ws
+source /opt/ros/humble/setup.bash
+colcon build --packages-select px4_msgs px4_ros_com
+colcon build --symlink-install --packages-select ros2_airsim_bridge
+source install/setup.bash'></code></pre>
+      </div>
+    </section>
+
+    <!-- Step 3: Launch -->
+    <section id="launch">
+      <h3><span class="step-num">3</span> 四步标准联调启动流程</h3>
+      <p>跨机联调对启动顺序有严格要求，请按以下 <strong>1 → 2 → 3 → 4</strong> 顺序分别在对应主机和终端中启动：</p>
+
+      <div class="launch-cards">
+        <div class="lcard">
+          <span class="tag">第 1 步 · Windows</span>
+          <h5>启动 UE 4.27 + AirSim</h5>
+          <p>双击 <code>start_project.bat</code>（或 <code>AirSimInspection\run.bat</code>），进入场景并确认无人机渲染正常。</p>
+        </div>
+        <div class="lcard">
+          <span class="tag">第 2 步 · Ubuntu 终端 1</span>
+          <h5>启动 DDS 代理</h5>
+          <p>运行 <code>MicroXRCEAgent</code>，打通 PX4 与 ROS 2 之间的 UDP 8888 通信链路。</p>
+        </div>
+        <div class="lcard">
+          <span class="tag">第 3 步 · Ubuntu 终端 2</span>
+          <h5>启动 PX4 SITL</h5>
+          <p>指定 <code>PX4_SIM_HOSTNAME</code> 启动 <code>none_iris</code>，等待打印 <code>Ready for takeoff!</code>。</p>
+        </div>
+        <div class="lcard">
+          <span class="tag">第 4 步 · Ubuntu 终端 3</span>
+          <h5>启动 ROS 2 联调节点</h5>
+          <p>运行 <code>px4_control.launch.py</code>，自动解锁、切换 Offboard、按航点巡检并数采。</p>
+        </div>
+      </div>
+
+      <div class="code-wrap">
+        <div class="code-head"><span>Ubuntu 终端 1 · 启动 Micro-XRCE-DDS-Agent</span><button class="copy-btn">复制</button></div>
+        <pre><code>MicroXRCEAgent udp4 -p 8888</code></pre>
+      </div>
+
+      <div class="code-wrap">
+        <div class="code-head"><span>Ubuntu 终端 2 · 启动 PX4 SITL（跨机对接 Windows AirSim）</span><button class="copy-btn">复制</button></div>
+        <pre><code data-template='cd ~/sim_ws/PX4/PX4-Autopilot
+PX4_SIM_HOSTNAME={{WIN_IP}} make px4_sitl_default none_iris'></code></pre>
+      </div>
+
+      <div class="code-wrap">
+        <div class="code-head"><span>Ubuntu 终端 3 · 启动 ROS 2 桥接、PX4 巡检控制与数据采集</span><button class="copy-btn">复制</button></div>
+        <pre><code>source /opt/ros/humble/setup.bash
+source ~/sim_ws/uav_airsim_ws/install/setup.bash
+ros2 launch ros2_airsim_bridge px4_control.launch.py</code></pre>
+      </div>
+
+      <div class="callout info">
+        <strong>补充：纯 AirSim API 模式（无需 PX4）</strong>
+        如果只需要测试 AirSim 的感知、决策与直接移动接口（不跑 PX4 飞控），可运行：
+        <code>ros2 launch ros2_airsim_bridge airsim_bridge.launch.py get_dataset:=false</code>
+      </div>
+    </section>
+
+    <!-- Step 4: Verify -->
+    <section id="verify">
+      <h3><span class="step-num">4</span> 联调状态验证与运行期控制</h3>
+      <p>联调启动后，可另开一个 Ubuntu 终端执行以下命令检查各链路是否畅通：</p>
+      <div class="code-wrap">
+        <div class="code-head"><span>Ubuntu 终端 4 · 网络、话题与动态发点测试</span><button class="copy-btn">复制</button></div>
+        <pre><code data-template='# 1. 检查跨机端口连通性（Windows AirSim RPC & PX4 Lockstep）
+nc -zv {{WIN_IP}} 41451
+nc -zv {{WIN_IP}} 4560
+
+# 2. 检查 PX4 v1.16 飞控状态话题是否已通过 MicroXRCEAgent 接入 ROS 2
+source /opt/ros/humble/setup.bash &amp;&amp; source ~/sim_ws/uav_airsim_ws/install/setup.bash
+ros2 topic echo /fmu/out/vehicle_status_v1 --once
+
+# 3. 检查 AirSim 里程计/位姿发布频率
+ros2 topic hz /drone/pose
+
+# 4. 运行期动态追加一个新航点（单位：米）
+ros2 topic pub /add_waypoint geometry_msgs/msg/PointStamped "{point: {x: 5.0, y: 5.0, z: 3.0}}" -1'></code></pre>
+      </div>
+
+      <div class="callout success">
+        <strong>正常运行现象说明（预期日志）：</strong>
+        1）<code>perception_core</code> 持续打印「里程计发布正常」；<br/>
+        2）<code>waypoint_follower</code> 自动解锁并切入 Offboard 模式，按 0.2 m 细分航点飞行；到达后因当前代码未发布 <code>/drone/twist</code>，会在 5 秒稳定检测超时后打印 <code>Timeout waiting for stability, proceeding with hover</code> 并正常发布 <code>/drone/fly_status = True</code>（属预期行为）；<br/>
+        3）<code>uavformer_dataset</code> 收到信号后暂停 AirSim（<code>simPause(True)</code>），同步保存 RGB 图（<code>camera/*.png</code>）、点云（<code>orin_lidar/*.txt</code>）和真值位姿（<code>odoms/*.txt</code>），随后恢复仿真继续下一航点。
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq">
+      <h3><span class="step-num">🛠</span> 常见问题与源码级踩坑指南</h3>
+
+      <details open>
+        <summary>1. PX4 报错 <code>Preflight Fail: Mag ...</code> 或无法解锁（Arm）</summary>
+        <p>大概率是因为 Windows 端 AirSim 没有打 2025/2026 地磁补丁。请将 <code>airsim_ue_config/airsim_patches/</code> 下的 3 个头文件覆盖到 AirSim 的 <code>AirLib/include/common/</code> 目录并重新编译插件。</p>
+      </details>
+
+      <details>
+        <summary>2. PX4 卡在 <code>Waiting for simulator to accept connection on TCP port 4560</code></summary>
+        <p>请依次检查：① Windows 端 UE 场景是否已经启动并处于运行态；② <code>Documents\AirSim\settings.json</code> 中是否开启 <code>"UseTcp": true, "TcpPort": 4560</code> 且 <code>LocalHostIp</code> 正确；③ Windows 防火墙是否放行 TCP 4560；④ Ubuntu 启动 PX4 时是否设置了 <code>PX4_SIM_HOSTNAME=&lt;WIN_IP&gt;</code>。</p>
+      </details>
+
+      <details>
+        <summary>3. <code>waypoint_follower</code> 一直发送解锁指令，却不切入 Offboard 起飞</summary>
+        <p>先运行 <code>ros2 topic list | grep vehicle_status</code>。本代码订阅的是 PX4 v1.16 的 <code>/fmu/out/vehicle_status_v1</code>。请确认 <code>MicroXRCEAgent udp4 -p 8888</code> 已启动，且 PX4 版本为 <code>v1.16.1</code>（并与工作空间内 <code>px4_msgs</code> 匹配）。</p>
+      </details>
+
+      <details>
+        <summary>4. 无桌面 / 纯 SSH 环境下 <code>ros2 launch</code> 报错找不到 <code>xterm</code> 或无法打开窗口</summary>
+        <p>两个 launch 文件均使用了 <code>prefix='xterm -fa "Symbola" -fs 12 -hold -e'</code> 并启动了 <code>rviz2</code>。如果在无图形界面的 SSH 环境下运行，需要去掉 launch 文件中的 <code>prefix=...</code> 参数，并注释掉 <code>rviz_node</code>，重新 <code>colcon build --symlink-install</code>。</p>
+      </details>
+
+      <details>
+        <summary>5. 采集第一帧数据时 <code>get_dataset</code> 报 <code>FileNotFoundError</code></summary>
+        <p><code>get_dataset.py</code> 写入文件时不会自动创建目录。请务必提前执行 <code>mkdir -p &lt;save_root&gt;/{camera,orin_lidar,odoms,configs}</code>，或在仅测试飞行时将 <code>collect_data_by_px4.yaml</code> 中的 <code>start_save</code> 改为 <code>False</code>。</p>
+      </details>
+
+      <details>
+        <summary>6. 坐标系修改提醒（切勿单独改动某一端）</summary>
+        <p>在当前代码实现中，<code>perception_from_airsim.py</code> 发布 <code>/drone/pose</code> 时仅对 Z 轴取反（<code>x=x_ned, y=y_ned, z=-z_ned</code>），并未交换 X/Y；<code>waypoint_follower.py</code> 中的 <code>enu_to_ned()</code> 与之严格成对匹配。如需改造为严格标准 ENU，必须同步修改感知节点、航点控制节点及矩形覆盖路径生成函数。</p>
+      </details>
+    </section>
+
+    <!-- Checklist -->
+    <section id="checklist">
+      <h3><span class="step-num">✅</span> 联调上线前检查清单（可勾选记录）</h3>
+      <ul class="checklist" id="chk-list">
+        <li><input type="checkbox" id="c1"><label for="c1">Windows 端 AirSim 已应用 <code>airsim_patches/</code> 的 3 个地磁补丁头文件并完成编译</label></li>
+        <li><input type="checkbox" id="c2"><label for="c2"><code>%USERPROFILE%\Documents\AirSim\settings.json</code> 已就位，且 <code>LocalHostIp</code> 与无人机名 <code>uav01</code> 正确</label></li>
+        <li><input type="checkbox" id="c3"><label for="c3">Windows 防火墙已放行 TCP 41451、TCP 4560 及 UDP 14540/14580</label></li>
+        <li><input type="checkbox" id="c4"><label for="c4">Ubuntu 22.04 已安装 ROS 2 Humble、<code>xterm</code> 及 Python 3.10 依赖（<code>ALL_IMPORTS_OK</code>）</label></li>
+        <li><input type="checkbox" id="c5"><label for="c5">Ubuntu 已编译 PX4-Autopilot <code>v1.16.1</code>（<code>none_iris</code>）及 <code>Micro-XRCE-DDS-Agent</code></label></li>
+        <li><input type="checkbox" id="c6"><label for="c6">Ubuntu 端 <code>collect_data_by_px4.yaml</code> 的 <code>host_ip</code>、<code>vehicle_name</code> 与 Windows 端一致</label></li>
+        <li><input type="checkbox" id="c7"><label for="c7">若启用 <code>start_save: True</code>，已预建 <code>save_root/{camera,orin_lidar,odoms,configs}</code> 目录</label></li>
+        <li><input type="checkbox" id="c8"><label for="c8"><code>colcon build</code> 成功编译 <code>px4_msgs</code>、<code>px4_ros_com</code>、<code>ros2_airsim_bridge</code></label></li>
+        <li><input type="checkbox" id="c9"><label for="c9">Ubuntu 可正常 <code>nc -zv &lt;WIN_IP&gt; 41451</code> 且 PX4 成功连接 TCP 4560 打印 <code>Ready for takeoff!</code></label></li>
+        <li><input type="checkbox" id="c10"><label for="c10"><code>ros2 topic echo /fmu/out/vehicle_status_v1 --once</code> 与 <code>ros2 topic hz /drone/pose</code> 均有正常输出</label></li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    // 1. Dynamic parameter templating
+    const inputs = {
+      WIN_IP: document.getElementById('inp-win-ip'),
+      LINUX_IP: document.getElementById('inp-linux-ip'),
+      VEHICLE: document.getElementById('inp-vehicle'),
+      SAVE_ROOT: document.getElementById('inp-save'),
+    };
+    const STORAGE_KEY_PARAMS = 'uav_sim_guide_params_v1';
+
+    function loadParams() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_PARAMS) || '{}');
+        Object.keys(inputs).forEach(k => { if (saved[k]) inputs[k].value = saved[k]; });
+      } catch (e) {}
+    }
+
+    function renderTemplates() {
+      const vals = {};
+      Object.keys(inputs).forEach(k => vals[k] = inputs[k].value.trim() || inputs[k].defaultValue);
+      try { localStorage.setItem(STORAGE_KEY_PARAMS, JSON.stringify(vals)); } catch (e) {}
+
+      document.querySelectorAll('code[data-template]').forEach(el => {
+        let txt = el.getAttribute('data-template');
+        Object.keys(vals).forEach(k => {
+          txt = txt.split('{{' + k + '}}').join(vals[k]);
+        });
+        el.textContent = txt;
+      });
+
+      const svgWin = document.getElementById('svg-win-ip');
+      const svgLin = document.getElementById('svg-linux-ip');
+      if (svgWin) svgWin.textContent = 'IP: ' + vals.WIN_IP;
+      if (svgLin) svgLin.textContent = 'IP: ' + vals.LINUX_IP;
+    }
+
+    loadParams();
+    renderTemplates();
+    Object.values(inputs).forEach(inp => inp.addEventListener('input', renderTemplates));
+
+    // 2. Copy buttons
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const code = btn.closest('.code-wrap').querySelector('pre code').textContent;
+        navigator.clipboard.writeText(code).then(() => {
+          const orig = btn.textContent;
+          btn.textContent = '✔ 已复制';
+          setTimeout(() => btn.textContent = orig, 1400);
+        }).catch(() => {
+          const ta = document.createElement('textarea');
+          ta.value = code;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          const orig = btn.textContent;
+          btn.textContent = '✔ 已复制';
+          setTimeout(() => btn.textContent = orig, 1400);
+        });
+      });
+    });
+
+    // 3. Checklist persistence + progress bar
+    const STORAGE_KEY_CHK = 'uav_sim_guide_chk_v1';
+    const checks = Array.from(document.querySelectorAll('#chk-list input[type="checkbox"]'));
+    const pText = document.getElementById('progress-text');
+    const pFill = document.getElementById('progress-fill');
+
+    function updateProgress() {
+      const state = {};
+      let done = 0;
+      checks.forEach(c => {
+        state[c.id] = c.checked;
+        c.closest('li').classList.toggle('done', c.checked);
+        if (c.checked) done++;
+      });
+      pText.textContent = `${done} / ${checks.length}`;
+      pFill.style.width = `${Math.round((done / checks.length) * 100)}%`;
+      try { localStorage.setItem(STORAGE_KEY_CHK, JSON.stringify(state)); } catch (e) {}
+    }
+
+    try {
+      const savedChk = JSON.parse(localStorage.getItem(STORAGE_KEY_CHK) || '{}');
+      checks.forEach(c => { if (savedChk[c.id]) c.checked = true; });
+    } catch (e) {}
+    updateProgress();
+    checks.forEach(c => c.addEventListener('change', updateProgress));
+
+    // 4. Theme switcher
+    const themeBtn = document.getElementById('theme-toggle');
+    const STORAGE_KEY_THEME = 'uav_sim_guide_theme';
+    function applyTheme(t) {
+      document.documentElement.setAttribute('data-theme', t);
+      themeBtn.textContent = t === 'dark' ? '☀️ 切换浅色模式' : '🌙 切换深色模式';
+      try { localStorage.setItem(STORAGE_KEY_THEME, t); } catch (e) {}
+    }
+    const savedTheme = localStorage.getItem(STORAGE_KEY_THEME) || 'light';
+    applyTheme(savedTheme);
+    themeBtn.addEventListener('click', () => {
+      const cur = document.documentElement.getAttribute('data-theme');
+      applyTheme(cur === 'dark' ? 'light' : 'dark');
+    });
+  </script>
+</body>
+</html>

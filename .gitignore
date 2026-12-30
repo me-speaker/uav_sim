@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# ROS 2 colcon workspace build artifacts
+build/
+install/
+log/
+
+# Unreal Engine / AirSim build & local outputs
+Intermediate/
+Saved/
+DerivedDataCache/
+Binaries/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo

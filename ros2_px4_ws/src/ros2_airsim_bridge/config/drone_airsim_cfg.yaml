@@ -1,0 +1,26 @@
+# config/drone_config.yaml
+
+/**:
+  ros__parameters:
+    # 公共 AirSim 连接参数
+    host_ip: "192.168.3.4"
+    host_port: 41451
+    vehicle_name: "uav01"
+    reconnect_interval_sec: 2.0
+
+# 数据集节点专属参数
+uavformer_dataset:
+  ros__parameters:
+    publish_rate_hz: 30.0
+    save_root: '/home/speaker/sim_ws/view_data/UAVFormer/sunny/PARK_v2'
+
+# 执行节点专属参数
+airsim_executor:
+  ros__parameters:
+    default_speed: 3.0
+
+# 决策节点专属参数（假设你有目标点或逻辑开关）
+drone_decision:
+  ros__parameters:
+    loop_waypoints: true
+    waypoint_tolerance_m: 0.5

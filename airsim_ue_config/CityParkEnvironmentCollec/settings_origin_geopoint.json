@@ -1,0 +1,89 @@
+{
+  "SettingsVersion": 1.2,
+  "SimMode": "Multirotor",
+  "ClockType": "SteppableClock",
+  "OriginGeopoint": {
+    "Latitude": 30,
+    "Longitude": 120,
+    "Altitude": 122
+  },
+  "Vehicles": {
+    "uav01": {
+      "VehicleType": "PX4Multirotor",
+      "LocalHostIp": "192.168.3.4",
+      "UseSerial": false,
+      "LockStep": true,
+      "UseTcp": true,
+      "TcpPort": 4560,
+      "ControlPortLocal": 14540,
+      "ControlPortRemote": 14580,
+      "ControlIp": "remote",
+      "X": 0, "Y": 0, "Z": 0,
+      "Roll": 0, "Pitch": 0, "Yaw": 0,
+      "LocalFrame":{
+        "X":0, "Y": 0, "Z": 0,
+        "Yaw": 0
+      },
+      "EnablePhysicsEngine": true,
+      "PhysX": {
+        "UseExternalPhysicsEngine": true
+      },
+      "AllowAPIAlways": true,
+      "Sensors": {
+        "Lidar": {
+          "SensorType": 6,
+          "Enabled": true,
+          "NumberOfChannels":256,
+          "PointsPerSecond": 200000,
+          "RotationsPerSecond": 40,
+          "VerticalFOVUpper": -30,
+          "VerticalFOVLower": -90,
+          "HorizontalFovDegrees": 360,
+          "DataFrame": "SensorLocalFrame",
+          "X": 0, "Y": 0, "Z": 0,
+          "Pitch": 0, "Roll": 0, "Yaw": 0
+        },
+         "Imu": {
+          "SensorType": 2,
+          "Enabled": true
+        },
+        "Gps": {
+          "SensorType": 3,
+          "Enabled": true
+        },
+        "Magnetometer": {
+          "SensorType": 4,
+          "Enabled": true
+        },
+        "Barometer": {
+          "SensorType": 1,
+          "Enabled": true,
+          "PressureFactorSigma": 0.0001825
+        }
+      },
+      "Parameters": {
+          "NAV_RCL_ACT": 0,
+          "NAV_DLL_ACT": 0,
+          "LPE_LAT": 47.641468,
+          "LPE_LON": -122.140165
+      },
+      "Cameras": {
+        "0": {
+          "CaptureSettings": [
+            {
+              "ImageType": 0,
+              "Width": 640,
+              "Height": 480,
+              "FOV_Degrees": 90,
+              "TargetGamma": 1.0,
+              "AutoExposureSpeed": 10000,
+              "MotionBlurAmount": 0.0
+            }
+          ],
+          "X": 0.25, "Y": 0.0, "Z": 0.0,
+          "Pitch": -90, "Roll": 0.0, "Yaw": 0.0
+        }
+      }
+    }
+  }
+}
